@@ -41,6 +41,7 @@ run_skillgate() {
   fi
   for candidate in \
     "$HOME/.skillgate/bin/skillgate.mjs" \
+    "$HOME/.skillgate/repo/bin/skillgate.mjs" \
     "D:/projects/_tools/skillgate/bin/skillgate.mjs"; do
     if [ -f "$candidate" ]; then
       SKILLGATE_ROOT="$ROOT" node "$candidate" "$@"

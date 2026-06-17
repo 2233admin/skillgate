@@ -20,3 +20,15 @@ Local review clone: `C:\Users\Administrator\.cache\skillsgate-review`
 
 - TUI binary / `@skillsgate/tui` postinstall
 - SkillsGate cloud login/publish as primary workflow
+
+## Global install (team)
+
+`npm link -g` fails on npm v11+ (`ELINKGLOBAL`). Use:
+
+```powershell
+cd D:\projects\_tools\skillgate
+npm run install-global
+# or: pwsh -NoProfile -File bin/skillgate-install.ps1
+```
+
+Installs junction `~/.skillgate/repo` → source tree, shims in `~/.skillgate/bin`, sets User `PATH`, `SKILLGATE_HOME`, `SKILLGATE_CLI`.
