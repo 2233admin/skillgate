@@ -10,9 +10,6 @@ import {
   resolveVendoredSkillDir,
 } from "../core/team-lock.js";
 import {
-  CANONICAL_SKILLS_DIR,
-} from "../constants.js";
-import {
   getTeamSkillsRoot,
   readProjectProfile,
 } from "../core/team-config.js";
@@ -44,6 +41,7 @@ interface DriftItem {
   expected?: string;
   actual?: string;
   path?: string;
+  agent?: string;
 }
 
 export async function runDoctor(args: string[]): Promise<void> {
@@ -64,7 +62,13 @@ export async function runDoctor(args: string[]): Promise<void> {
   const lock = await readTeamLock(teamRoot);
   const profile = await readTeamProfile(profileName, teamRoot);
   const drifts: DriftItem[] = [];
-  const canonical = CANONICAL_SKILLS_DIR();
+  let targetAgents = (await detectInstalledAgents()).filter(
+    (a) => a.name !== "universal",
+  );
+  if (profile.agents?.length) {
+    const allowed = new Set(profile.agents);
+    targetAgents = targetAgents.filter((a) => allowed.has(a.name));
+  }
 
   for (const skillName of profile.skills) {
     const entry = lock.skills[skillName];
@@ -97,32 +101,47 @@ export async function runDoctor(args: string[]): Promise<void> {
       });
     }
 
-    const installedDir = path.join(canonical, sanitizeName(skillName));
-    try {
-      await fs.access(installedDir);
-      const installedHash = await hashDirectory(installedDir);
-      const expected = entry.contentHash || sourceHash;
-      if (installedHash !== expected) {
-        drifts.push({
-          skill: skillName,
-          kind: "hash_mismatch",
-          expected,
-          actual: installedHash,
-          path: installedDir,
-        });
-      }
-    } catch {
+    const expected = entry.contentHash || sourceHash;
+    if (targetAgents.length === 0) {
       drifts.push({
         skill: skillName,
         kind: "missing",
-        path: installedDir,
-        expected: entry.contentHash || sourceHash,
+        expected,
       });
+      continue;
+    }
+
+    for (const agent of targetAgents) {
+      const installedDir = path.join(
+        agent.globalSkillsDir,
+        sanitizeName(skillName),
+      );
+      try {
+        await fs.access(installedDir);
+        const installedHash = await hashDirectory(installedDir);
+        if (installedHash !== expected) {
+          drifts.push({
+            skill: skillName,
+            kind: "hash_mismatch",
+            expected,
+            actual: installedHash,
+            path: installedDir,
+            agent: agent.name,
+          });
+        }
+      } catch {
+        drifts.push({
+          skill: skillName,
+          kind: "missing",
+          path: installedDir,
+          expected,
+          agent: agent.name,
+        });
+      }
     }
   }
 
-  const detected = await detectInstalledAgents();
-  const agentCount = detected.filter((a) => a.name !== "universal").length;
+  const agentCount = targetAgents.length;
 
   if (options.json) {
     console.log(
@@ -142,7 +161,7 @@ export async function runDoctor(args: string[]): Promise<void> {
       for (const d of drifts) {
         console.log(
           pc.red(
-            `${d.skill}: ${d.kind}${d.expected ? ` (expected ${d.expected}, got ${d.actual ?? "n/a"})` : ""}`,
+            `${d.skill}${d.agent ? `@${d.agent}` : ""}: ${d.kind}${d.expected ? ` (expected ${d.expected}, got ${d.actual ?? "n/a"})` : ""}`,
           ),
         );
       }
